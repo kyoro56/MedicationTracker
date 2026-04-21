@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<title>服薬管理アプリ</title>
+<script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-100 p-4">
+
+<div class="max-w-3xl mx-auto bg-white rounded-2xl shadow p-4">
+  <h2 class="text-xl font-bold mb-4">服薬管理</h2>
+
+  <div class="flex justify-between items-center mb-4">
+    <button onclick="changeMonth(-1)" class="px-3 py-1 bg-gray-200 rounded-lg">前月</button>
+    <span id="monthLabel" class="font-semibold"></span>
+    <button onclick="changeMonth(1)" class="px-3 py-1 bg-gray-200 rounded-lg">来月</button>
+  </div>
+
+  <div id="calendar" class="grid grid-cols-7 gap-2 text-center text-sm"></div>
+
+  <div class="border-t my-4"></div>
+
+  <div id="detail"></div>
+</div>
+
+<script>
+const storageKey = "medicationData";
+let data = JSON.parse(localStorage.getItem(storageKey) || "{}");
+
+let current = new Date();
+let selectedDate = new Date();
+
+function save() {
+  localStorage.setItem(storageKey, JSON.stringify(data));
+}
+
+function formatDate(d) {
+  const year = d.getFullYear();
+  const month = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+function isToday(date) {
+  return formatDate(date) === formatDate(new Date());
+}
+
+function renderCalendar() {
+  const cal = document.getElementById("calendar");
+  cal.innerHTML = "";
+
+  const year = current.getFullYear();
+  const month = current.getMonth();
+
+  document.getElementById("monthLabel").textContent = `${year}年 ${month+1}月`;
+
+  const headers = ["月","火","水","木","金","土","日"];
+  headers.forEach(h => {
+    const div = document.createElement("div");
+    div.className = "font-semibold text-gray-500";
+    div.textContent = h;
+    cal.appendChild(div);
+  });
+
+  const first = new Date(year, month, 1);
+  const last = new Date(year, month+1, 0);
+  const offset = (first.getDay() + 6) % 7;
+
+  for (let i = 0; i < offset; i++) {
+    cal.appendChild(document.createElement("div"));
+  }
+
+  for (let d = 1; d <= last.getDate(); d++) {
+    const date = new Date(year, month, d);
+    const key = formatDate(date);
+    const dayData = data[key] || {};
+
+    const div = document.createElement("div");
+
+    const isSelected = formatDate(date) === formatDate(selectedDate);
+
+    div.className = `p-2 rounded-xl cursor-pointer border ${isSelected ? 'bg-blue-100 border-blue-400' : 'bg-white hover:bg-gray-50'}`;
+
+    function label(name, flag) {
+      return `<div class="${flag ? 'text-blue-600 font-bold' : 'text-gray-300'}">${name}</div>`;
+    }
+
+    div.innerHTML = `
+      <div class="text-xs font-semibold mb-1">${d}</div>
+      ${label('朝', dayData.morning)}
+      ${label('昼', dayData.noon)}
+      ${label('晩', dayData.night)}
+      ${label('寝', dayData.bed)}
+    `;
+
+    div.onclick = () => {
+      selectedDate = date;
+      renderCalendar();
+      renderDetail();
+    };
+
+    cal.appendChild(div);
+  }
+}
+
+function renderDetail() {
+  const div = document.getElementById("detail");
+  const key = formatDate(selectedDate);
+  const d = data[key] || {};
+
+  const week = ["日","月","火","水","木","金","土"];
+  const todayFlag = isToday(selectedDate);
+
+  function row(label, field) {
+    const checked = d[field];
+    const time = d[field + "Time"];
+
+    return `
+      <div class="flex justify-between items-center p-3 border rounded-xl mb-2">
+        <label class="flex items-center gap-2">
+          <input type="checkbox" class="w-5 h-5" ${checked ? 'checked' : ''} ${!todayFlag ? 'disabled' : ''}
+          onchange="toggle('${field}', this.checked)">
+          <span class="font-medium">${label}</span>
+        </label>
+        ${time ? `<span class="text-sm text-gray-500">${time}</span>` : ''}
+      </div>
+    `;
+  }
+
+  div.innerHTML = `
+    <h3 class="font-semibold mb-2">
+      ${selectedDate.getFullYear()}年${selectedDate.getMonth()+1}月${selectedDate.getDate()}日 (${week[selectedDate.getDay()]})
+    </h3>
+    ${!todayFlag ? '<div class="text-red-500 text-sm mb-2">※本日以外は編集できません</div>' : ''}
+    ${row('朝', 'morning')}
+    ${row('昼', 'noon')}
+    ${row('晩', 'night')}
+    ${row('寝', 'bed')}
+  `;
+}
+
+function toggle(field, value) {
+  if (!isToday(selectedDate)) return;
+
+  const key = formatDate(selectedDate);
+  if (!data[key]) data[key] = {};
+
+  data[key][field] = value;
+
+  if (value) {
+    const now = new Date();
+    data[key][field + "Time"] = now.toLocaleString();
+  } else {
+    delete data[key][field + "Time"];
+  }
+
+  save();
+  renderCalendar();
+  renderDetail();
+}
+
+function changeMonth(diff) {
+  current.setMonth(current.getMonth() + diff);
+  renderCalendar();
+}
+
+renderCalendar();
+renderDetail();
+</script>
+
+</body>
+</html>
